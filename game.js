@@ -77,19 +77,85 @@ function initAudio() {
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     if (ac.state === 'suspended') ac.resume();
+    buildAudioGraph();
   } catch (_) { ac = null; }
 }
-function noise(dur, vol, freq) {
-  if (!ac) return;
-  const len = Math.floor(ac.sampleRate * dur);
-  const buf = ac.createBuffer(1, len, ac.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
-  const src = ac.createBufferSource(); src.buffer = buf;
-  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
-  const g = ac.createGain(); g.gain.value = vol;
-  src.connect(f).connect(g).connect(ac.destination);
-  src.start();
+
+/* 銃声用の音の通り道：
+   各レイヤー → 歪み（パンチを出す）→ コンプレッサー → スピーカー
+                └→ 残響（屋外っぽい反響）→ コンプレッサー */
+let noiseBuf = null, dryBus = null, verbBus = null;
+function buildAudioGraph() {
+  if (!ac || dryBus) return;
+  const sr = ac.sampleRate;
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 10;
+  comp.attack.value = 0.001; comp.release.value = 0.12;
+  comp.connect(ac.destination);
+
+  // 歪み
+  const shaper = ac.createWaveShaper();
+  const n = 1024, curve = new Float32Array(n), k = 4;
+  for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; curve[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
+  shaper.curve = curve;
+  dryBus = ac.createGain(); dryBus.gain.value = 0.9;
+  dryBus.connect(shaper).connect(comp);
+
+  // 残響（減衰するノイズで作ったインパルス応答）
+  const conv = ac.createConvolver();
+  const irLen = Math.floor(sr * 1.8), pre = Math.floor(sr * 0.015);
+  const ir = ac.createBuffer(2, irLen, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = pre; i < irLen; i++) {
+      const t = (i - pre) / (irLen - pre);
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.5) * 0.6;
+    }
+  }
+  conv.buffer = ir;
+  const verbOut = ac.createGain(); verbOut.gain.value = 0.45;
+  const verbLp = ac.createBiquadFilter(); verbLp.type = 'lowpass'; verbLp.frequency.value = 2600;
+  verbBus = ac.createGain();
+  verbBus.connect(verbLp).connect(conv).connect(verbOut).connect(comp);
+
+  // 使い回すホワイトノイズ（2秒）
+  noiseBuf = ac.createBuffer(1, sr * 2, sr);
+  const nd = noiseBuf.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+}
+function route(node, send) {
+  node.connect(dryBus);
+  if (send > 0) { const s = ac.createGain(); s.gain.value = send; node.connect(s).connect(verbBus); }
+}
+// フィルターをかけたノイズの短い破裂
+function burst(t, { dur, vol, type = 'lowpass', freq, q = 0.7, attack = 0.0015, send = 0.4 }) {
+  const src = ac.createBufferSource(); src.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g);
+  route(g, send);
+  src.start(t, Math.random() * 1.5, dur + 0.05);
+}
+// 胸に響く低音（音程が急降下するサイン波）
+function thump(t, { f0, f1, dur, vol, send = 0.3 }) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  route(g, send);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+// 金属の小さな作動音（カチャ）
+function click(t, freq, vol, dur = 0.025) {
+  burst(t, { dur, vol, type: 'bandpass', freq, q: 5, attack: 0.001, send: 0.08 });
+  burst(t + 0.008, { dur: dur * 0.8, vol: vol * 0.6, type: 'bandpass', freq: freq * 1.7, q: 8, attack: 0.001, send: 0.05 });
 }
 function tone(freq, dur, vol, type = 'square', toFreq = freq) {
   if (!ac) return;
@@ -103,15 +169,45 @@ function tone(freq, dur, vol, type = 'square', toFreq = freq) {
   o.start(t); o.stop(t + dur);
 }
 const sfx = {
+  // 銃声 = 鋭い破裂音 + 発射音の本体 + 低音の衝撃 + 残響 + 作動音
   shot(w) {
-    if (w === 'handgun') noise(0.14, 0.6, 3200);
-    else if (w === 'rifle') { noise(0.4, 0.8, 1800); tone(160, 0.2, 0.25, 'sawtooth', 50); }
-    else { noise(0.5, 1.0, 1100); tone(110, 0.25, 0.3, 'sawtooth', 40); }
+    if (!dryBus) return;
+    const t = ac.currentTime + 0.005;
+    if (w === 'handgun') {
+      burst(t, { dur: 0.03, vol: 1.3, type: 'highpass', freq: 2800, send: 0.3 });
+      burst(t, { dur: 0.13, vol: 1.1, freq: 2600, q: 1, send: 0.6 });
+      thump(t, { f0: 190, f1: 55, dur: 0.13, vol: 1.0 });
+      click(t + 0.045, 3800, 0.25);              // スライドが戻る音
+    } else if (w === 'rifle') {
+      burst(t, { dur: 0.045, vol: 1.5, type: 'highpass', freq: 3200, send: 0.4 });
+      burst(t, { dur: 0.38, vol: 1.3, freq: 1700, q: 1, send: 1.0 });
+      thump(t, { f0: 140, f1: 35, dur: 0.3, vol: 1.3, send: 0.5 });
+      click(t + 0.55, 2400, 0.4, 0.035);          // ボルトを引く
+      click(t + 0.72, 1900, 0.45, 0.04);          // ボルトを戻す
+    } else {
+      burst(t, { dur: 0.06, vol: 1.4, type: 'highpass', freq: 2000, send: 0.4 });
+      burst(t, { dur: 0.5, vol: 1.6, freq: 1000, q: 0.8, send: 1.2 });
+      thump(t, { f0: 100, f1: 30, dur: 0.38, vol: 1.5, send: 0.6 });
+      click(t + 0.34, 1400, 0.5, 0.05);           // ポンプを引く
+      click(t + 0.5, 2100, 0.5, 0.045);           // ポンプを戻す
+    }
   },
   hit() { tone(1100, 0.07, 0.12, 'square', 1500); },
-  hurt() { tone(220, 0.35, 0.35, 'sawtooth', 60); },
-  empty() { tone(900, 0.04, 0.08, 'square', 700); },
-  reload() { tone(500, 0.05, 0.1); setTimeout(() => tone(700, 0.06, 0.1), 120); },
+  // 撃たれた = 少し遠くの銃声 + 体に当たる鈍い音
+  hurt() {
+    if (!dryBus) return;
+    const t = ac.currentTime + 0.005;
+    burst(t, { dur: 0.25, vol: 0.6, freq: 900, send: 1.4 });
+    thump(t + 0.06, { f0: 110, f1: 40, dur: 0.25, vol: 1.3, send: 0.2 });
+    burst(t + 0.06, { dur: 0.08, vol: 0.7, freq: 500, send: 0.1 });
+  },
+  empty() { if (dryBus) click(ac.currentTime + 0.005, 3000, 0.35, 0.02); },   // 弾切れのカチッ
+  reload() {
+    if (!dryBus) return;
+    const t = ac.currentTime + 0.005;
+    click(t, 1600, 0.4, 0.04);                    // マガジンを外す
+    click(t + 0.16, 2200, 0.45, 0.035);           // 差し込む
+  },
   beep(hi) { tone(hi ? 1320 : 660, hi ? 0.35 : 0.12, 0.15, 'square'); },
 };
 
@@ -316,7 +412,7 @@ function takeDamage(d) {
   S.life = Math.max(0, S.life - d);
   updateLife();
   restartAnim(el.damageEdge, 'flash');
-  showHitMsg('被弾！ -' + d, false);
+  showHitMsg('撃たれた！ -' + d, false);
   vibrate([160, 60, 160]);
   sfx.hurt();
   if (S.mode === 'versus') send({ t: 'life', life: S.life });

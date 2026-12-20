@@ -41,9 +41,44 @@
 
     <div id="weaponPanel">
       <div id="weapons">
-        <button class="wbtn on" data-w="handgun">ハンドガン</button>
-        <button class="wbtn" data-w="rifle">ライフル</button>
-        <button class="wbtn" data-w="shotgun">ショットガン</button>
+        <button class="wbtn on" data-w="handgun" aria-label="ハンドガン" title="ハンドガン">
+          <svg class="gun" viewBox="0 0 60 40" fill="currentColor" stroke="currentColor" aria-hidden="true">
+            <rect x="4" y="5" width="54" height="11" rx="2" stroke="none"/>
+            <rect x="5" y="2.5" width="4" height="3" stroke="none"/><rect x="53" y="2.5" width="3" height="3" stroke="none"/>
+            <path d="M6 15 H52 V20 H23 L20 36 Q19.5 38 17.5 38 H8 Q5.5 38 6 35.5 L9.5 20 H6 Z" stroke="none"/>
+            <path d="M23 20 Q23 28 29 28 H31 Q34 28 34 20" fill="none" stroke-width="2.2"/>
+            <path d="M27 20 Q28.5 23 27 25" fill="none" stroke-width="1.8"/>
+            <g fill="none" stroke-width="1" opacity=".35"><path d="M38 6 V15 M41 6 V15 M44 6 V15"/></g>
+          </svg>
+        </button>
+        <button class="wbtn" data-w="rifle" aria-label="ライフル" title="ライフル">
+          <svg class="gun" viewBox="0 0 120 34" fill="currentColor" stroke="currentColor" aria-hidden="true">
+            <path d="M2 15 Q2 13 4 13 L32 12 V21 L26 21 Q16 25 8 29 Q3 31 2 27 Z" stroke="none"/>
+            <rect x="30" y="12" width="40" height="8" rx="1" stroke="none"/>
+            <rect x="68" y="14" width="50" height="3" stroke="none"/>
+            <rect x="113" y="12.5" width="5" height="6" rx="1" stroke="none"/>
+            <rect x="38" y="5" width="24" height="4.5" rx="1.5" stroke="none"/>
+            <rect x="33" y="3.5" width="7" height="7.5" rx="1.5" stroke="none"/>
+            <rect x="60" y="2.5" width="8" height="9.5" rx="1.5" stroke="none"/>
+            <rect x="43" y="9" width="3" height="3.5" stroke="none"/><rect x="55" y="9" width="3" height="3.5" stroke="none"/>
+            <rect x="55" y="19" width="7" height="8" rx="1" stroke="none"/>
+            <path d="M42 20 Q42 26.5 48 26.5 H50 Q52 26.5 52 20" fill="none" stroke-width="2"/>
+            <path d="M36 15 L33 22" fill="none" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="32.5" cy="23" r="2" stroke="none"/>
+          </svg>
+        </button>
+        <button class="wbtn" data-w="shotgun" aria-label="ショットガン" title="ショットガン">
+          <svg class="gun" viewBox="0 0 120 34" fill="currentColor" stroke="currentColor" aria-hidden="true">
+            <path d="M2 16 Q2 13.5 4.5 13.5 L32 12 V22 L26 22 Q15 26 8 29.5 Q3 31.5 2 28 Z" stroke="none"/>
+            <rect x="30" y="11.5" width="24" height="10" rx="1.5" stroke="none"/>
+            <rect x="52" y="11.5" width="66" height="4.5" rx="1" stroke="none"/>
+            <rect x="52" y="17" width="50" height="3.5" rx="1" stroke="none"/>
+            <rect x="62" y="15.5" width="24" height="7.5" rx="2.5" stroke="none"/>
+            <circle cx="116" cy="10.5" r="1.3" stroke="none"/>
+            <path d="M36 21.5 Q36 28 42 28 H44 Q46 28 46 21.5" fill="none" stroke-width="2"/>
+            <g fill="none" stroke-width="1" opacity=".35"><path d="M67 16.5 V22 M71 16.5 V22 M75 16.5 V22 M79 16.5 V22"/></g>
+          </svg>
+        </button>
       </div>
       <div id="ammo" class="pill">
         <span id="ammoText">弾 <b id="ammoNow">12</b> / <span id="ammoMax">12</span></span>

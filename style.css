@@ -112,6 +112,10 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
   background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.3);
 }
 .wbtn.on { background: #fff; color: #111; border-color: #fff; }
+.wbtn { padding: 6px 10px; line-height: 0; color: #fff; }
+.wbtn .gun { display: block; height: 24px; width: auto; pointer-events: none; }
+.wbtn[data-w="handgun"] .gun { width: 36px; }
+.wbtn[data-w="rifle"] .gun, .wbtn[data-w="shotgun"] .gun { width: 85px; }
 #ammo { display: inline-block; padding: 6px 12px; font-size: 14px; min-width: 120px; }
 #ammo b { font-size: 22px; font-variant-numeric: tabular-nums; }
 #ammo.empty b { color: #ff453a; }
@@ -234,7 +238,10 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
   #life { width: 170px; padding: 6px 10px; }
   #fire { width: 96px; height: 96px; font-size: 19px; }
   .zbtn { width: 38px; height: 38px; }
-  .wbtn { padding: 8px 10px; font-size: 12px; }
+  .wbtn { padding: 6px 9px; }
+  .wbtn .gun { height: 21px; }
+  .wbtn[data-w="handgun"] .gun { width: 32px; }
+  .wbtn[data-w="rifle"] .gun, .wbtn[data-w="shotgun"] .gun { width: 74px; }
   .overlay h1 { font-size: 26px; }
   .overlay h1.over { font-size: 34px; }
   .overlay { gap: 6px; }
