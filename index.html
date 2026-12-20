@@ -75,19 +75,26 @@
       <button id="soloBtn" class="bigbtn">ひとりで遊ぶ</button>
       <button id="versusBtn" class="bigbtn red">1対1で対戦する</button>
     </div>
-    <p id="startError"></p>
     <button id="demoBtn" class="subbtn" hidden>カメラなしのデモで続ける</button>
+    <p id="startError"></p>
   </div>
 
   <div id="lobbyScreen" class="overlay hidden">
     <h1>1対1の対戦</h1>
     <p class="desc small">相手と同じ場所で、それぞれのスマホから遊びます。</p>
     <div id="lobbyChoose">
-      <button id="hostBtn" class="bigbtn">部屋を作る</button>
+      <div class="col">
+        <button id="hostBtn" class="bigbtn">部屋を作る</button>
+      </div>
       <span class="or">または</span>
-      <div class="joinrow">
-        <input id="codeInput" type="tel" inputmode="numeric" maxlength="4" placeholder="部屋番号4桁" autocomplete="off">
-        <button id="joinBtn" class="bigbtn">参加する</button>
+      <div class="col joinbox">
+        <p class="lbl">相手の部屋番号を入れて参加</p>
+        <div id="codeDisplay"><span></span><span></span><span></span><span></span></div>
+        <div id="keypad">
+          <button type="button" class="key" data-k="1">1</button><button type="button" class="key" data-k="2">2</button><button type="button" class="key" data-k="3">3</button><button type="button" class="key" data-k="4">4</button><button type="button" class="key" data-k="5">5</button>
+          <button type="button" class="key" data-k="6">6</button><button type="button" class="key" data-k="7">7</button><button type="button" class="key" data-k="8">8</button><button type="button" class="key" data-k="9">9</button><button type="button" class="key" data-k="0">0</button>
+          <button type="button" class="key wide2" data-k="del">消す</button><button type="button" id="joinBtn" class="key join">参加する</button>
+        </div>
       </div>
     </div>
     <div id="lobbyWait" class="hidden">
@@ -106,6 +113,8 @@
     <p id="overMsg"></p>
     <button id="menuBtn" class="subbtn">メニューに戻る</button>
   </div>
+
+  <div id="errLog" class="hidden"></div>
 
   <div id="rotate">
     <div class="phone"></div>

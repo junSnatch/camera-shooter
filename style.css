@@ -133,8 +133,19 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 
 /* ---------- 画面（スタート / ゲームオーバー） ---------- */
 .overlay {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 10px; padding: 20px; text-align: center; background: rgba(8,8,8,.9);
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: 10px; text-align: center; background: rgba(8,8,8,.9);
+  padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+/* 画面に収まるときは上下中央、はみ出すときは上から並べてスクロールできるようにする */
+.overlay > :first-child { margin-top: auto; }
+.overlay > :last-child { margin-bottom: auto; }
+
+#errLog {
+  position: absolute; left: 8px; bottom: 8px; z-index: 60; max-width: 70vw; max-height: 30vh; overflow: auto;
+  padding: 6px 10px; border-radius: 6px; background: rgba(120,0,0,.9); font-size: 11px; line-height: 1.4;
+  white-space: pre-wrap; text-align: left; -webkit-user-select: text; user-select: text;
 }
 .overlay h1 { font-size: 34px; letter-spacing: 1px; }
 .overlay h1.over { color: #ff453a; font-size: 44px; }
@@ -165,16 +176,26 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .btnrow { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .bigbtn.red { background: #e5242a; color: #fff; }
 .desc.small { font-size: 13px; color: #bbb; }
-#lobbyChoose { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
+#lobbyChoose { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; }
+#lobbyChoose .col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #lobbyChoose .bigbtn { margin-top: 0; }
 .or { font-size: 13px; color: #aaa; }
-.joinrow { display: flex; gap: 8px; }
-#codeInput {
-  width: 140px; padding: 12px 14px; border-radius: 30px; border: 2px solid rgba(255,255,255,.6);
-  background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 18px; text-align: center; letter-spacing: 3px;
-  -webkit-user-select: text; user-select: text;
+#codeDisplay { display: flex; gap: 8px; }
+#codeDisplay span {
+  width: 40px; height: 46px; border-radius: 8px; border: 2px solid rgba(255,255,255,.5);
+  background: rgba(255,255,255,.08); font-size: 26px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
 }
-#codeInput::placeholder { font-size: 14px; letter-spacing: 0; color: #999; }
+#codeDisplay span.next { border-color: #ffd60a; }
+#keypad { display: grid; grid-template-columns: repeat(5, 46px); gap: 6px; }
+.key {
+  height: 42px; border-radius: 8px; font-size: 19px; font-weight: 700;
+  background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+}
+.key:active { background: rgba(255,255,255,.35); }
+.key.wide2 { grid-column: span 2; font-size: 15px; }
+.key.join { grid-column: span 3; font-size: 16px; background: #fff; color: #111; }
+.key.join:active { background: #ccc; }
 #roomCode { font-size: 56px; font-weight: 800; letter-spacing: 10px; font-variant-numeric: tabular-nums; }
 #lobbyMsg, #overMsg { font-size: 14px; color: #ffd60a; min-height: 1.2em; }
 .overlay h1.win { color: #30d158; }
@@ -216,5 +237,10 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
   .bigbtn { padding: 11px 30px; font-size: 16px; }
   #opp { width: 160px; padding: 6px 10px; }
   #roomCode { font-size: 44px; }
+  .desc.small { display: none; }
+  #lobbyChoose { gap: 14px; }
+  #keypad { grid-template-columns: repeat(5, 42px); gap: 5px; }
+  .key { height: 36px; font-size: 17px; }
+  #codeDisplay span { width: 34px; height: 38px; font-size: 22px; }
   #countdown { font-size: 90px; }
 }

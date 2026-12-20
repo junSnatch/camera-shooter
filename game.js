@@ -30,7 +30,7 @@ const el = {
   startScreen: $('startScreen'), soloBtn: $('soloBtn'), versusBtn: $('versusBtn'),
   startError: $('startError'), demoBtn: $('demoBtn'),
   lobbyScreen: $('lobbyScreen'), lobbyChoose: $('lobbyChoose'), lobbyWait: $('lobbyWait'),
-  hostBtn: $('hostBtn'), joinBtn: $('joinBtn'), codeInput: $('codeInput'), roomCode: $('roomCode'),
+  hostBtn: $('hostBtn'), joinBtn: $('joinBtn'), roomCode: $('roomCode'), errLog: $('errLog'),
   lobbyMsg: $('lobbyMsg'), lobbyBack: $('lobbyBack'),
   overScreen: $('overScreen'), overTitle: $('overTitle'), finalScore: $('finalScore'),
   retryBtn: $('retryBtn'), overMsg: $('overMsg'), menuBtn: $('menuBtn'),
@@ -404,6 +404,8 @@ function showLobby() {
   show(el.lobbyChoose, true);
   show(el.lobbyWait, false);
   lobbyMsg('');
+  joinCode = '';
+  renderCode();
 }
 
 function netErrorText(e) {
@@ -454,7 +456,7 @@ function hostRoom(retry = 0) {
 
 function joinRoom() {
   if (typeof Peer === 'undefined') { lobbyMsg('通信ライブラリを読み込めませんでした。ページを再読み込みしてください。'); return; }
-  const code = el.codeInput.value.replace(/\D/g, '');
+  const code = joinCode;
   if (code.length !== 4) { lobbyMsg('4桁の部屋番号を入れてください。'); return; }
   closeNet();
   N.isHost = false;
@@ -693,7 +695,12 @@ weaponBtns.forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDe
 zoomBtns.forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); setZoom(+b.dataset.z); }));
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('keydown', (e) => {   // PCで試すとき用
-  if (e.target === el.codeInput) { if (e.key === 'Enter') joinRoom(); return; }
+  if (!el.lobbyScreen.classList.contains('hidden')) {
+    if (/^\d$/.test(e.key)) pressKey(e.key);
+    else if (e.key === 'Backspace') pressKey('del');
+    else if (e.key === 'Enter') joinRoom();
+    return;
+  }
   if (e.code === 'Space') { e.preventDefault(); fire(); }
   if (e.key === '1') setWeapon('handgun');
   if (e.key === '2') setWeapon('rifle');
@@ -734,9 +741,34 @@ el.demoBtn.addEventListener('click', () => {
 });
 el.hostBtn.addEventListener('click', () => hostRoom());
 el.joinBtn.addEventListener('click', joinRoom);
-el.codeInput.addEventListener('input', () => {
-  el.codeInput.value = el.codeInput.value.replace(/\D/g, '').slice(0, 4);
+
+// 部屋番号は画面の数字ボタンで入れる（iPhoneの横向きでもキーボードが要らないように）
+let joinCode = '';
+const codeCells = [...document.querySelectorAll('#codeDisplay span')];
+function renderCode() {
+  codeCells.forEach((c, i) => {
+    c.textContent = joinCode[i] || '';
+    c.classList.toggle('next', i === joinCode.length);
+  });
+}
+function pressKey(k) {
+  if (k === 'del') joinCode = joinCode.slice(0, -1);
+  else if (joinCode.length < 4) joinCode += k;
+  renderCode();
+}
+document.querySelectorAll('#keypad .key[data-k]').forEach((b) => {
+  b.addEventListener('click', () => pressKey(b.dataset.k));
 });
+renderCode();
+
+// 思わぬエラーが起きたら画面の左下に出す（スマホで原因を調べるため）
+function logError(text) {
+  el.errLog.textContent = ('エラー: ' + text + '\n' + el.errLog.textContent).slice(0, 600);
+  show(el.errLog, true);
+}
+window.addEventListener('error', (e) => logError(e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
+window.addEventListener('unhandledrejection', (e) => logError(String(e.reason && (e.reason.message || e.reason))));
+el.errLog.addEventListener('click', () => show(el.errLog, false));
 el.lobbyBack.addEventListener('click', () => backToMenu(''));
 el.retryBtn.addEventListener('click', () => {
   initAudio();
