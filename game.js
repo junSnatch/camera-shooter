@@ -690,6 +690,37 @@ function tryFullscreenLandscape() {
   } catch (_) {}
 }
 
+// ボタンのタップを確実に拾う（iPhone で click が届かないことがあるので touchend でも受ける）
+function onTap(node, fn) {
+  let lastTouch = 0, sx = 0, sy = 0;
+  node.addEventListener('touchstart', (e) => {
+    const t = e.changedTouches[0]; sx = t.clientX; sy = t.clientY;
+  }, { passive: true });
+  node.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0];
+    if (Math.hypot(t.clientX - sx, t.clientY - sy) > 12) return;   // スクロールしたときは押したことにしない
+    lastTouch = Date.now();
+    e.preventDefault();
+    if (!node.disabled) fn(e);
+  }, { passive: false });
+  node.addEventListener('click', (e) => {
+    if (Date.now() - lastTouch < 700) return;   // touchend で処理済み
+    fn(e);
+  });
+}
+
+// URL の最後に #debug をつけると、タップした場所にある要素を左下に表示する（原因調べ用）
+if (location.hash === '#debug') {
+  const report = (x, y, kind) => {
+    const t = document.elementFromPoint(x, y);
+    const name = t ? t.tagName.toLowerCase() + (t.id ? '#' + t.id : '') + (t.className && typeof t.className === 'string' ? '.' + t.className.trim().replace(/\s+/g, '.') : '') : 'なし';
+    el.errLog.textContent = (kind + ' ' + Math.round(x) + ',' + Math.round(y) + ' → ' + name + '\n' + el.errLog.textContent).slice(0, 600);
+    show(el.errLog, true);
+  };
+  document.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; report(t.clientX, t.clientY, 'touch'); }, { capture: true, passive: true });
+  document.addEventListener('click', (e) => report(e.clientX, e.clientY, 'click'), true);
+}
+
 el.fire.addEventListener('pointerdown', (e) => { e.preventDefault(); fire(); });
 weaponBtns.forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); setWeapon(b.dataset.w); }));
 zoomBtns.forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); setZoom(+b.dataset.z); }));
@@ -730,17 +761,17 @@ async function goVersus() {
   showLobby();
 }
 
-el.soloBtn.addEventListener('click', goSolo);
-el.versusBtn.addEventListener('click', goVersus);
-el.demoBtn.addEventListener('click', () => {
+onTap(el.soloBtn, goSolo);
+onTap(el.versusBtn, goVersus);
+onTap(el.demoBtn, () => {
   S.demo = true;
   video.hidden = true;
   el.demoBtn.hidden = true;
   el.startError.textContent = '';
   if (pendingAction) pendingAction();
 });
-el.hostBtn.addEventListener('click', () => hostRoom());
-el.joinBtn.addEventListener('click', joinRoom);
+onTap(el.hostBtn, () => hostRoom());
+onTap(el.joinBtn, joinRoom);
 
 // 部屋番号は画面の数字ボタンで入れる（iPhoneの横向きでもキーボードが要らないように）
 let joinCode = '';
@@ -757,7 +788,7 @@ function pressKey(k) {
   renderCode();
 }
 document.querySelectorAll('#keypad .key[data-k]').forEach((b) => {
-  b.addEventListener('click', () => pressKey(b.dataset.k));
+  onTap(b, () => pressKey(b.dataset.k));
 });
 renderCode();
 
@@ -768,14 +799,14 @@ function logError(text) {
 }
 window.addEventListener('error', (e) => logError(e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
 window.addEventListener('unhandledrejection', (e) => logError(String(e.reason && (e.reason.message || e.reason))));
-el.errLog.addEventListener('click', () => show(el.errLog, false));
-el.lobbyBack.addEventListener('click', () => backToMenu(''));
-el.retryBtn.addEventListener('click', () => {
+onTap(el.errLog, () => show(el.errLog, false));
+onTap(el.lobbyBack, () => backToMenu(''));
+onTap(el.retryBtn, () => {
   initAudio();
   if (S.mode === 'versus') requestRematch();
   else beginSolo();
 });
-el.menuBtn.addEventListener('click', () => backToMenu(''));
+onTap(el.menuBtn, () => backToMenu(''));
 
 resetGame();
 requestAnimationFrame(frame);

@@ -7,12 +7,19 @@ html, body {
 }
 button { font: inherit; color: inherit; border: none; background: none; cursor: pointer; touch-action: manipulation; }
 
-#game { position: fixed; inset: 0; overflow: hidden; background: #111; }
+#game { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background: #111; }
+/* iPhone の Safari では、再生中の動画の上に重ねたボタンがタップを受けないことがあるので、
+   動画はタップを受けないようにし、重なり順もはっきり指定する */
 #cam {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;
   transform-origin: 50% 50%; transition: transform .2s ease-out;
+  pointer-events: none; z-index: 0;
 }
-#fx { position: absolute; inset: 0; pointer-events: none; }
+#fx { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 1; }
+#muzzle, #damageEdge, #crosshair, #floats { z-index: 2; }
+#hud { z-index: 10; -webkit-transform: translateZ(0); transform: translateZ(0); }
+#countdown { z-index: 15; }
+.overlay { z-index: 20; -webkit-transform: translateZ(0); transform: translateZ(0); }
 
 /* ---------- 照準 ---------- */
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
@@ -27,13 +34,13 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 #crosshair.kick { animation: kick .12s ease-out; }
 @keyframes kick { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
 
-#muzzle { position: absolute; inset: 0; background: rgba(255,240,200,.35); opacity: 0; pointer-events: none; }
+#muzzle { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(255,240,200,.35); opacity: 0; pointer-events: none; }
 #muzzle.flash { animation: muzzle .12s ease-out; }
 @keyframes muzzle { 0% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---------- 被弾演出 ---------- */
 #damageEdge {
-  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; opacity: 0;
   box-shadow: inset 0 0 70px 28px rgba(255, 20, 20, .9);
   border: 6px solid rgba(255, 30, 30, .85);
 }
@@ -55,7 +62,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 }
 
 /* ---------- ダメージ数字 ---------- */
-#floats { position: absolute; inset: 0; pointer-events: none; }
+#floats { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 .float {
   position: absolute; transform: translate(-50%, -50%); font-weight: 800; font-size: 30px;
   color: #ffd60a; text-shadow: 0 2px 0 #000, 0 0 6px rgba(0,0,0,.6);
@@ -70,7 +77,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 }
 
 /* ---------- HUD ---------- */
-#hud { position: absolute; inset: 0; pointer-events: none; }
+#hud { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 #hud button { pointer-events: auto; }
 .pill { background: rgba(0,0,0,.55); border-radius: 10px; }
 .lbl { font-size: 12px; color: #d8d8d8; }
@@ -133,7 +140,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 
 /* ---------- 画面（スタート / ゲームオーバー） ---------- */
 .overlay {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
   gap: 10px; text-align: center; background: rgba(8,8,8,.9);
   padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   overflow-y: auto; -webkit-overflow-scrolling: touch;
@@ -201,7 +208,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .overlay h1.win { color: #30d158; }
 
 #countdown {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center;
   font-size: 110px; font-weight: 900; text-shadow: 0 4px 0 #000; pointer-events: none;
   background: rgba(0,0,0,.35);
 }
@@ -212,7 +219,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 #rotate { display: none; }
 @media (orientation: portrait) and (pointer: coarse) {
   #rotate {
-    position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 18px;
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; display: flex; flex-direction: column; gap: 18px;
     align-items: center; justify-content: center; background: #000; font-size: 17px;
   }
   #rotate .phone {
