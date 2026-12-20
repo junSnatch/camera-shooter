@@ -26,6 +26,11 @@
       <div class="bar"><div id="lifeFill"></div></div>
     </div>
 
+    <div id="opp" class="pill hidden">
+      <div class="row"><span class="lbl">相手のライフ</span><span><b id="oppNow">100</b> / 100</span></div>
+      <div class="bar"><div id="oppFill"></div></div>
+    </div>
+
     <div id="score" class="pill">
       <div class="lbl">与えたダメージ</div>
       <div id="scoreNow">0</div>
@@ -56,24 +61,50 @@
     </div>
   </div>
 
+  <div id="countdown" class="hidden"></div>
+
   <div id="startScreen" class="overlay">
     <h1>カメラシューター</h1>
-    <p class="desc">カメラに映った人を照準に重ねて FIRE！<br>敵の反撃でライフが 0 になったらゲームオーバー。</p>
+    <p class="desc">カメラに映った人を照準に重ねて FIRE！</p>
     <ul class="rules">
       <li><b>ハンドガン</b> 25ダメージ / 12発</li>
       <li><b>ライフル</b> 40ダメージ / 5発 / x4ズーム可</li>
       <li><b>ショットガン</b> 60ダメージ / 2発 / 当たり判定が広い</li>
     </ul>
-    <button id="startBtn" class="bigbtn">タップしてスタート</button>
+    <div class="btnrow">
+      <button id="soloBtn" class="bigbtn">ひとりで遊ぶ</button>
+      <button id="versusBtn" class="bigbtn red">1対1で対戦する</button>
+    </div>
     <p id="startError"></p>
-    <button id="demoBtn" class="subbtn" hidden>カメラなしのデモで遊ぶ</button>
+    <button id="demoBtn" class="subbtn" hidden>カメラなしのデモで続ける</button>
+  </div>
+
+  <div id="lobbyScreen" class="overlay hidden">
+    <h1>1対1の対戦</h1>
+    <p class="desc small">相手と同じ場所で、それぞれのスマホから遊びます。</p>
+    <div id="lobbyChoose">
+      <button id="hostBtn" class="bigbtn">部屋を作る</button>
+      <span class="or">または</span>
+      <div class="joinrow">
+        <input id="codeInput" type="tel" inputmode="numeric" maxlength="4" placeholder="部屋番号4桁" autocomplete="off">
+        <button id="joinBtn" class="bigbtn">参加する</button>
+      </div>
+    </div>
+    <div id="lobbyWait" class="hidden">
+      <p class="lbl">部屋番号（相手に伝えてください）</p>
+      <p id="roomCode">----</p>
+    </div>
+    <p id="lobbyMsg"></p>
+    <button id="lobbyBack" class="subbtn">戻る</button>
   </div>
 
   <div id="overScreen" class="overlay hidden">
-    <h1 class="over">GAME OVER</h1>
+    <h1 id="overTitle" class="over">GAME OVER</h1>
     <p class="lbl">与えたダメージ</p>
     <p id="finalScore">0</p>
     <button id="retryBtn" class="bigbtn">リトライ</button>
+    <p id="overMsg"></p>
+    <button id="menuBtn" class="subbtn">メニューに戻る</button>
   </div>
 
   <div id="rotate">
@@ -84,6 +115,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

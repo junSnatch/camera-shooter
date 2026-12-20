@@ -9,12 +9,13 @@ const WEAPONS = {
 };
 const MAX_LIFE = 100;
 const RELOAD_MS = 2000;
-const ATTACK_MIN_MS = 4000;      // 敵の反撃の間隔（最短）
-const ATTACK_MAX_MS = 8000;      // 敵の反撃の間隔（最長）
-const ATTACK_HIT_RATE = 0.7;     // 反撃が当たる確率
+const ATTACK_MIN_MS = 4000;      // ひとりモード：敵の反撃の間隔（最短）
+const ATTACK_MAX_MS = 8000;      // ひとりモード：敵の反撃の間隔（最長）
+const ATTACK_HIT_RATE = 0.7;     // ひとりモード：反撃が当たる確率
 const ATTACK_DAMAGES = [10, 15, 20];
 const DETECT_MIN_SCORE = 0.5;    // 人として扱う信頼度
 const WIDE_RATIO = 0.13;         // ショットガンの当たり判定半径（画面の短辺に対する割合）
+const PEER_PREFIX = 'camshoot-v1-'; // 対戦の部屋ID（PeerJS）の頭につける文字
 
 /* ================= 要素 ================= */
 const $ = (id) => document.getElementById(id);
@@ -22,27 +23,43 @@ const video = $('cam'), canvas = $('fx'), ctx = canvas.getContext('2d');
 const crosshair = $('crosshair'), floats = $('floats');
 const el = {
   lifeNow: $('lifeNow'), lifeFill: $('lifeFill'), score: $('score'), scoreNow: $('scoreNow'),
+  opp: $('opp'), oppNow: $('oppNow'), oppFill: $('oppFill'),
   status: $('status'), hitMsg: $('hitMsg'), damageEdge: $('damageEdge'), muzzle: $('muzzle'),
   ammo: $('ammo'), ammoText: $('ammoText'), ammoNow: $('ammoNow'), ammoMax: $('ammoMax'), reloadFill: $('reloadFill'),
-  fire: $('fire'), startScreen: $('startScreen'), startBtn: $('startBtn'), startError: $('startError'),
-  demoBtn: $('demoBtn'), overScreen: $('overScreen'), finalScore: $('finalScore'), retryBtn: $('retryBtn'),
+  fire: $('fire'), countdown: $('countdown'),
+  startScreen: $('startScreen'), soloBtn: $('soloBtn'), versusBtn: $('versusBtn'),
+  startError: $('startError'), demoBtn: $('demoBtn'),
+  lobbyScreen: $('lobbyScreen'), lobbyChoose: $('lobbyChoose'), lobbyWait: $('lobbyWait'),
+  hostBtn: $('hostBtn'), joinBtn: $('joinBtn'), codeInput: $('codeInput'), roomCode: $('roomCode'),
+  lobbyMsg: $('lobbyMsg'), lobbyBack: $('lobbyBack'),
+  overScreen: $('overScreen'), overTitle: $('overTitle'), finalScore: $('finalScore'),
+  retryBtn: $('retryBtn'), overMsg: $('overMsg'), menuBtn: $('menuBtn'),
 };
 const weaponBtns = [...document.querySelectorAll('.wbtn')];
 const zoomBtns = [...document.querySelectorAll('.zbtn')];
 
 /* ================= 状態 ================= */
 const S = {
-  running: false, life: MAX_LIFE, total: 0,
+  mode: 'solo',            // 'solo' | 'versus'
+  running: false, life: MAX_LIFE, total: 0, oppLife: MAX_LIFE,
   weapon: 'handgun', ammo: {}, reloadUntil: {}, lastShot: 0,
-  zoom: 1, people: [], demo: false, nextAttack: 0,
-  model: null, detecting: false,
+  zoom: 1, people: [], demo: false, camReady: false, nextAttack: 0,
+  model: null, modelPromise: null, detecting: false,
+};
+// 対戦の通信の状態
+const N = {
+  peer: null, conn: null, isHost: false,
+  localReady: false, remoteReady: false, wantRematch: false, remoteRematch: false,
 };
 let W = 0, H = 0, dpr = 1;
+let pendingAction = null;     // カメラが使えずデモを選んだあとに続ける処理
+let countdownTimers = [];
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const vibrate = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (_) {} };
+const show = (node, on) => node.classList.toggle('hidden', !on);
 
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -95,6 +112,7 @@ const sfx = {
   hurt() { tone(220, 0.35, 0.35, 'sawtooth', 60); },
   empty() { tone(900, 0.04, 0.08, 'square', 700); },
   reload() { tone(500, 0.05, 0.1); setTimeout(() => tone(700, 0.06, 0.1), 120); },
+  beep(hi) { tone(hi ? 1320 : 660, hi ? 0.35 : 0.12, 0.15, 'square'); },
 };
 
 /* ================= カメラ・AIモデル ================= */
@@ -117,10 +135,39 @@ function cameraErrorText(e) {
   return 'カメラを起動できませんでした（' + (e.name || e.message) + '）。';
 }
 
-async function loadModel() {
-  if (S.model) return;
-  if (typeof cocoSsd === 'undefined') throw new Error('cocoSsd not loaded');
-  S.model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+// カメラを使えるようにする。使えないときは false（デモボタンを出す）
+async function prepareCamera() {
+  if (S.camReady || S.demo) return true;
+  try {
+    await startCamera();
+    S.camReady = true;
+    video.hidden = false;
+    return true;
+  } catch (e) {
+    el.startError.textContent = cameraErrorText(e);
+    el.demoBtn.hidden = false;
+    return false;
+  }
+}
+
+// AIモデルを読み込む（1回だけ）
+function ensureModel() {
+  if (S.demo) return Promise.resolve();
+  if (!S.modelPromise) {
+    setStatus('AIモデルを読み込み中…');
+    S.modelPromise = (async () => {
+      if (typeof cocoSsd === 'undefined') throw new Error('cocoSsd not loaded');
+      S.model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+      setStatus('');
+      detectLoop();
+    })().catch((e) => {
+      console.error(e);
+      S.modelPromise = null;
+      setStatus('AIモデルを読み込めませんでした。通信環境を確認してページを再読み込みしてください。');
+      throw e;
+    });
+  }
+  return S.modelPromise;
 }
 
 // 動画の座標（object-fit: cover）→ 画面の座標（ズーム前）
@@ -236,6 +283,7 @@ function fire() {
     sfx.hit();
     el.scoreNow.textContent = S.total.toLocaleString();
     restartAnim(el.score, 'bump');
+    if (S.mode === 'versus') send({ t: 'hit', dmg: w.dmg });
   } else {
     spawnFloat('MISS', W / 2 + rand(-10, 10), H / 2 - 40, 'miss');
   }
@@ -256,6 +304,7 @@ function updateReload(now) {
   }
 }
 
+// ひとりモードだけ：ランダムな敵の反撃
 function updateAttack(now) {
   if (!S.nextAttack) { S.nextAttack = now + rand(ATTACK_MIN_MS, ATTACK_MAX_MS); return; }
   if (now < S.nextAttack) return;
@@ -270,30 +319,276 @@ function takeDamage(d) {
   showHitMsg('被弾！ -' + d, false);
   vibrate([160, 60, 160]);
   sfx.hurt();
-  if (S.life <= 0) gameOver();
+  if (S.mode === 'versus') send({ t: 'life', life: S.life });
+  if (S.life <= 0) {
+    if (S.mode === 'versus') { send({ t: 'dead' }); endVersus(false); }
+    else gameOver();
+  }
 }
 
 function gameOver() {
   S.running = false;
   vibrate(500);
+  el.overTitle.textContent = 'GAME OVER';
+  el.overTitle.className = 'over';
+  el.retryBtn.textContent = 'リトライ';
+  el.overMsg.textContent = '';
   el.finalScore.textContent = S.total.toLocaleString();
-  setTimeout(() => el.overScreen.classList.remove('hidden'), 700);
+  setTimeout(() => show(el.overScreen, true), 700);
+}
+
+function endVersus(win) {
+  S.running = false;
+  vibrate(win ? [80, 60, 80, 60, 200] : 500);
+  el.overTitle.textContent = win ? 'YOU WIN!' : 'YOU LOSE';
+  el.overTitle.className = win ? 'win' : 'over';
+  el.retryBtn.textContent = '再戦する';
+  el.retryBtn.disabled = false;
+  el.overMsg.textContent = '';
+  el.finalScore.textContent = S.total.toLocaleString();
+  N.wantRematch = false;
+  setTimeout(() => show(el.overScreen, true), 700);
 }
 
 function resetGame() {
-  S.life = MAX_LIFE; S.total = 0; S.lastShot = 0; S.nextAttack = 0;
+  S.life = MAX_LIFE; S.total = 0; S.oppLife = MAX_LIFE; S.lastShot = 0; S.nextAttack = 0;
   S.reloadUntil = {};
   for (const k of Object.keys(WEAPONS)) S.ammo[k] = WEAPONS[k].mag;
   setWeapon('handgun'); setZoom(1);
-  updateLife();
+  updateLife(); updateOpp();
   el.scoreNow.textContent = '0';
   floats.innerHTML = '';
 }
-function beginGame() {
+function hideScreens() {
+  show(el.startScreen, false); show(el.lobbyScreen, false); show(el.overScreen, false);
+}
+function beginSolo() {
+  S.mode = 'solo';
+  show(el.opp, false);
   resetGame();
-  el.overScreen.classList.add('hidden');
-  el.startScreen.classList.add('hidden');
+  hideScreens();
   S.running = true;
+}
+function backToMenu(message) {
+  S.running = false;
+  S.mode = 'solo';
+  cancelCountdown();
+  closeNet();
+  show(el.opp, false);
+  hideScreens();
+  show(el.startScreen, true);
+  el.startError.textContent = message || '';
+}
+
+/* ================= 対戦：通信（PeerJS） ================= */
+function send(msg) {
+  if (N.conn && N.conn.open) {
+    try { N.conn.send(msg); } catch (e) { console.warn(e); }
+  }
+}
+function closeNet() {
+  const { conn, peer } = N;
+  stopHeartbeat();
+  if (conn && conn.open) { try { conn.send({ t: 'bye' }); } catch (_) {} }
+  N.conn = null; N.peer = null;
+  N.localReady = N.remoteReady = N.wantRematch = N.remoteRematch = false;
+  try { conn && conn.close(); } catch (_) {}
+  try { peer && peer.destroy(); } catch (_) {}
+}
+function lobbyMsg(t) { el.lobbyMsg.textContent = t; }
+
+function showLobby() {
+  closeNet();
+  hideScreens();
+  show(el.lobbyScreen, true);
+  show(el.lobbyChoose, true);
+  show(el.lobbyWait, false);
+  lobbyMsg('');
+}
+
+function netErrorText(e) {
+  const map = {
+    'peer-unavailable': '部屋が見つかりません。部屋番号を確かめてください。',
+    'network': '通信できませんでした。電波の状態を確かめてください。',
+    'server-error': '接続用のサーバーにつながりませんでした。少し待ってからやり直してください。',
+    'socket-error': '接続用のサーバーにつながりませんでした。少し待ってからやり直してください。',
+    'browser-incompatible': 'このブラウザは対戦に対応していません。',
+  };
+  return map[e.type] || '接続でエラーが起きました（' + (e.type || e.message) + '）。';
+}
+function onPeerError(peer, e) {
+  if (N.peer !== peer) return;
+  console.warn('peer error', e.type, e);
+  // つながったあとのサーバー側のエラーは対戦に影響しないので無視する
+  if (N.conn && N.conn.open) return;
+  lobbyMsg(netErrorText(e));
+  show(el.lobbyChoose, true);
+  show(el.lobbyWait, false);
+}
+
+function hostRoom(retry = 0) {
+  if (typeof Peer === 'undefined') { lobbyMsg('通信ライブラリを読み込めませんでした。ページを再読み込みしてください。'); return; }
+  closeNet();
+  const code = String(Math.floor(1000 + Math.random() * 9000));
+  N.isHost = true;
+  lobbyMsg('部屋を準備中…');
+  show(el.lobbyChoose, false);
+  const peer = new Peer(PEER_PREFIX + code);
+  N.peer = peer;
+  peer.on('open', () => {
+    if (N.peer !== peer) return;
+    el.roomCode.textContent = code;
+    show(el.lobbyWait, true);
+    lobbyMsg('相手がこの番号で参加するのを待っています…');
+  });
+  peer.on('connection', (c) => {
+    if (N.peer !== peer) return;
+    if (N.conn) { c.on('open', () => c.close()); return; }   // 1対1なので2人目以降は断る
+    setupConn(c);
+  });
+  peer.on('error', (e) => {
+    if (N.peer === peer && e.type === 'unavailable-id' && retry < 5) { hostRoom(retry + 1); return; }
+    onPeerError(peer, e);
+  });
+}
+
+function joinRoom() {
+  if (typeof Peer === 'undefined') { lobbyMsg('通信ライブラリを読み込めませんでした。ページを再読み込みしてください。'); return; }
+  const code = el.codeInput.value.replace(/\D/g, '');
+  if (code.length !== 4) { lobbyMsg('4桁の部屋番号を入れてください。'); return; }
+  closeNet();
+  N.isHost = false;
+  lobbyMsg('接続中…');
+  show(el.lobbyChoose, false);
+  const peer = new Peer();
+  N.peer = peer;
+  peer.on('open', () => {
+    if (N.peer !== peer) return;
+    setupConn(peer.connect(PEER_PREFIX + code, { reliable: true }));
+  });
+  peer.on('error', (e) => onPeerError(peer, e));
+}
+
+// 相手が急にいなくなっても気づけるように、定期的に合図を送り合う
+const PING_MS = 1500, TIMEOUT_MS = 7000;
+let heartbeatTimer = null;
+function startHeartbeat(c) {
+  stopHeartbeat();
+  N.lastSeen = Date.now();
+  heartbeatTimer = setInterval(() => {
+    if (N.conn !== c) { stopHeartbeat(); return; }
+    send({ t: 'ping' });
+    if (Date.now() - N.lastSeen > TIMEOUT_MS) backToMenu('相手との接続が切れました。');
+  }, PING_MS);
+}
+function stopHeartbeat() {
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+}
+window.addEventListener('pagehide', () => { send({ t: 'bye' }); });
+
+function setupConn(c) {
+  N.conn = c;
+  c.on('open', () => {
+    if (N.conn !== c) return;
+    startHeartbeat(c);
+    S.mode = 'versus';
+    N.localReady = N.remoteReady = false;
+    lobbyMsg('つながりました！ 準備中…');
+    ensureModel().then(() => {
+      if (N.conn !== c) return;
+      N.localReady = true;
+      send({ t: 'ready' });
+      maybeStart();
+    }).catch(() => lobbyMsg('AIモデルを読み込めませんでした。ページを再読み込みしてください。'));
+  });
+  c.on('data', (d) => { if (N.conn === c) { N.lastSeen = Date.now(); onData(d); } });
+  c.on('close', () => { if (N.conn === c) backToMenu('相手との接続が切れました。'); });
+  c.on('error', (e) => console.warn('conn error', e));
+}
+
+function onData(d) {
+  if (!d || typeof d !== 'object') return;
+  switch (d.t) {
+    case 'bye':
+      backToMenu('相手が対戦をやめました。');
+      break;
+    case 'ready':
+      N.remoteReady = true;
+      if (!N.localReady) lobbyMsg('相手の準備ができました。こちらの準備中…');
+      maybeStart();
+      break;
+    case 'start':
+      startCountdown();
+      break;
+    case 'hit':
+      if (S.running && S.mode === 'versus') takeDamage(clamp(Number(d.dmg) || 0, 0, 100));
+      break;
+    case 'life':
+      S.oppLife = clamp(Number(d.life) || 0, 0, MAX_LIFE);
+      updateOpp();
+      restartAnim(el.opp, 'bump');
+      break;
+    case 'dead':
+      if (S.running) { S.oppLife = 0; updateOpp(); endVersus(true); }
+      break;
+    case 'rematch':
+      N.remoteRematch = true;
+      if (!N.wantRematch) el.overMsg.textContent = '相手が再戦したがっています';
+      maybeRematch();
+      break;
+  }
+}
+
+// 部屋を作った側が、両方の準備ができたら開始の合図を送る
+function maybeStart() {
+  if (N.isHost && N.localReady && N.remoteReady) {
+    send({ t: 'start' });
+    startCountdown();
+  }
+}
+function requestRematch() {
+  N.wantRematch = true;
+  el.retryBtn.disabled = true;
+  el.overMsg.textContent = '相手を待っています…';
+  send({ t: 'rematch' });
+  maybeRematch();
+}
+function maybeRematch() {
+  if (N.isHost && N.wantRematch && N.remoteRematch) {
+    send({ t: 'start' });
+    startCountdown();
+  }
+}
+
+function cancelCountdown() {
+  countdownTimers.forEach(clearTimeout);
+  countdownTimers = [];
+  show(el.countdown, false);
+}
+function startCountdown() {
+  cancelCountdown();
+  N.wantRematch = N.remoteRematch = false;
+  el.retryBtn.disabled = false;
+  S.mode = 'versus';
+  S.running = false;
+  resetGame();
+  hideScreens();
+  show(el.opp, true);
+  show(el.countdown, true);
+  const steps = ['3', '2', '1', 'START!'];
+  steps.forEach((s, i) => {
+    countdownTimers.push(setTimeout(() => {
+      el.countdown.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = s;
+      el.countdown.appendChild(span);
+      restartAnim(el.countdown, 'tick');
+      sfx.beep(i === 3);
+      if (i === 3) S.running = true;
+    }, i * 1000));
+  });
+  countdownTimers.push(setTimeout(() => show(el.countdown, false), 3700));
 }
 
 /* ================= UI ================= */
@@ -315,19 +610,23 @@ function showHitMsg(text, dodge) {
 }
 function setStatus(text) {
   el.status.textContent = text;
-  el.status.classList.toggle('hidden', !text);
+  show(el.status, !!text);
 }
 function updateLife() {
   el.lifeNow.textContent = S.life;
   el.lifeFill.style.width = (S.life / MAX_LIFE * 100) + '%';
   el.lifeFill.style.backgroundColor = S.life > 60 ? '#30d158' : S.life > 30 ? '#ff9f0a' : '#ff3b30';
 }
+function updateOpp() {
+  el.oppNow.textContent = S.oppLife;
+  el.oppFill.style.width = (S.oppLife / MAX_LIFE * 100) + '%';
+}
 function updateAmmoUI(now) {
   const k = S.weapon, until = S.reloadUntil[k];
   if (until) {
     el.ammoText.textContent = 'リロード中…';
     el.reloadFill.style.width = (clamp(1 - (until - now) / RELOAD_MS, 0, 1) * 100) + '%';
-  } else if (el.ammoText.firstChild && el.ammoText.textContent.startsWith('リロード')) {
+  } else if (el.ammoText.textContent.startsWith('リロード')) {
     el.ammoText.innerHTML = '弾 <b id="ammoNow"></b> / <span id="ammoMax"></span>';
     el.ammoNow = $('ammoNow'); el.ammoMax = $('ammoMax');
   }
@@ -372,7 +671,7 @@ function frame(now) {
   crosshair.classList.toggle('lock', locked);
   if (S.running) {
     updateReload(now);
-    updateAttack(now);
+    if (S.mode === 'solo') updateAttack(now);
   }
   updateAmmoUI(now);
 }
@@ -381,7 +680,7 @@ function frame(now) {
 function tryFullscreenLandscape() {
   const de = document.documentElement;
   const req = de.requestFullscreen || de.webkitRequestFullscreen;
-  if (!req) return;
+  if (!req || document.fullscreenElement) return;
   try {
     Promise.resolve(req.call(de))
       .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
@@ -394,52 +693,57 @@ weaponBtns.forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDe
 zoomBtns.forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); setZoom(+b.dataset.z); }));
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('keydown', (e) => {   // PCで試すとき用
+  if (e.target === el.codeInput) { if (e.key === 'Enter') joinRoom(); return; }
   if (e.code === 'Space') { e.preventDefault(); fire(); }
   if (e.key === '1') setWeapon('handgun');
   if (e.key === '2') setWeapon('rifle');
   if (e.key === '3') setWeapon('shotgun');
-  if (e.key === 'z') { const zs = [1, 2, 4]; setZoom(zs[(zs.indexOf(S.zoom) + 1) % 3] > WEAPONS[S.weapon].maxZoom ? 1 : zs[(zs.indexOf(S.zoom) + 1) % 3]); }
+  if (e.key === 'z') {
+    const zs = [1, 2, 4], next = zs[(zs.indexOf(S.zoom) + 1) % zs.length];
+    setZoom(next > WEAPONS[S.weapon].maxZoom ? 1 : next);
+  }
 });
 
-el.startBtn.addEventListener('click', async () => {
-  el.startBtn.disabled = true;
+async function goSolo() {
+  pendingAction = goSolo;
+  initAudio(); tryFullscreenLandscape();
   el.startError.textContent = '';
-  initAudio();
-  tryFullscreenLandscape();
-  try {
-    await startCamera();
-  } catch (e) {
-    el.startError.textContent = cameraErrorText(e);
-    el.demoBtn.hidden = false;
-    el.startBtn.disabled = false;
-    return;
-  }
-  S.demo = false;
-  video.hidden = false;
-  el.startScreen.classList.add('hidden');
+  if (!(await prepareCamera())) return;
+  hideScreens();
   resetGame();
-  setStatus('AIモデルを読み込み中…');
-  try {
-    await loadModel();
-  } catch (e) {
-    console.error(e);
-    setStatus('AIモデルを読み込めませんでした。通信環境を確認してページを再読み込みしてください。');
-    return;
-  }
-  setStatus('');
-  detectLoop();
-  beginGame();
-});
+  try { await ensureModel(); } catch (_) { return; }
+  beginSolo();
+}
+async function goVersus() {
+  pendingAction = goVersus;
+  initAudio(); tryFullscreenLandscape();
+  el.startError.textContent = '';
+  if (!(await prepareCamera())) return;
+  ensureModel().catch(() => {});   // 部屋の準備をしている間に読み込んでおく
+  showLobby();
+}
 
+el.soloBtn.addEventListener('click', goSolo);
+el.versusBtn.addEventListener('click', goVersus);
 el.demoBtn.addEventListener('click', () => {
   S.demo = true;
   video.hidden = true;
-  initAudio();
-  tryFullscreenLandscape();
-  beginGame();
+  el.demoBtn.hidden = true;
+  el.startError.textContent = '';
+  if (pendingAction) pendingAction();
 });
-
-el.retryBtn.addEventListener('click', () => { initAudio(); beginGame(); });
+el.hostBtn.addEventListener('click', () => hostRoom());
+el.joinBtn.addEventListener('click', joinRoom);
+el.codeInput.addEventListener('input', () => {
+  el.codeInput.value = el.codeInput.value.replace(/\D/g, '').slice(0, 4);
+});
+el.lobbyBack.addEventListener('click', () => backToMenu(''));
+el.retryBtn.addEventListener('click', () => {
+  initAudio();
+  if (S.mode === 'versus') requestRematch();
+  else beginSolo();
+});
+el.menuBtn.addEventListener('click', () => backToMenu(''));
 
 resetGame();
 requestAnimationFrame(frame);
