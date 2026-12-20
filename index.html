@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>カメラシューター</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="fx"></canvas>
+  <div id="muzzle"></div>
+  <div id="damageEdge"></div>
+
+  <div id="crosshair">
+    <span class="ring"></span><span class="h"></span><span class="v"></span><span class="dot"></span>
+  </div>
+  <div id="floats"></div>
+
+  <div id="hud">
+    <div id="life" class="pill">
+      <div class="row"><span class="lbl">ライフ</span><span><b id="lifeNow">100</b> / 100</span></div>
+      <div class="bar"><div id="lifeFill"></div></div>
+    </div>
+
+    <div id="score" class="pill">
+      <div class="lbl">与えたダメージ</div>
+      <div id="scoreNow">0</div>
+    </div>
+
+    <div id="status" class="pill hidden"></div>
+    <div id="hitMsg"></div>
+
+    <div id="weaponPanel">
+      <div id="weapons">
+        <button class="wbtn on" data-w="handgun">ハンドガン</button>
+        <button class="wbtn" data-w="rifle">ライフル</button>
+        <button class="wbtn" data-w="shotgun">ショットガン</button>
+      </div>
+      <div id="ammo" class="pill">
+        <span id="ammoText">弾 <b id="ammoNow">12</b> / <span id="ammoMax">12</span></span>
+        <div id="reloadBar"><div id="reloadFill"></div></div>
+      </div>
+    </div>
+
+    <div id="firePanel">
+      <div id="zooms">
+        <button class="zbtn on" data-z="1">x1</button>
+        <button class="zbtn" data-z="2">x2</button>
+        <button class="zbtn" data-z="4">x4</button>
+      </div>
+      <button id="fire">FIRE</button>
+    </div>
+  </div>
+
+  <div id="startScreen" class="overlay">
+    <h1>カメラシューター</h1>
+    <p class="desc">カメラに映った人を照準に重ねて FIRE！<br>敵の反撃でライフが 0 になったらゲームオーバー。</p>
+    <ul class="rules">
+      <li><b>ハンドガン</b> 25ダメージ / 12発</li>
+      <li><b>ライフル</b> 40ダメージ / 5発 / x4ズーム可</li>
+      <li><b>ショットガン</b> 60ダメージ / 2発 / 当たり判定が広い</li>
+    </ul>
+    <button id="startBtn" class="bigbtn">タップしてスタート</button>
+    <p id="startError"></p>
+    <button id="demoBtn" class="subbtn" hidden>カメラなしのデモで遊ぶ</button>
+  </div>
+
+  <div id="overScreen" class="overlay hidden">
+    <h1 class="over">GAME OVER</h1>
+    <p class="lbl">与えたダメージ</p>
+    <p id="finalScore">0</p>
+    <button id="retryBtn" class="bigbtn">リトライ</button>
+  </div>
+
+  <div id="rotate">
+    <div class="phone"></div>
+    <p>スマホを横向きにしてください</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
